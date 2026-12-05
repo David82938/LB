@@ -10,6 +10,10 @@ Build freely with no limits. You can choose which gates to start with when creat
 
 Complete challenges by building a circuit that does what the puzzle requires using limited amount of logic gates. You can load expansion pack .json files to add more puzzles. Those packs are also saved automatically once loaded.
 
+## Timed Mode
+
+Reverse-engineer truth tables and build the circuit with limited time. Correct answers award points, incorrect ones lose points. Higher difficulties award more points.
+
 ## Saves
 
 Everything is automatically saved to your browser. You can export your projects and puzzle progress as .json files to import in a different browser or share with friends.
@@ -25,3 +29,4 @@ Everything is automatically saved to your browser. You can export your projects 
 - 2.0: Added puzzles
 - 2.1: Engine upgrade: WASM and stateful blocks
 - 2.2: Added projects and upgraded editor
+- 2.3: Puzzle Rush game mode

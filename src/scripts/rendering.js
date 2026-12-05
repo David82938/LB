@@ -609,6 +609,10 @@ function renderBottomBar() {
     actions.appendChild(doneBtn);
   } else if (state.currentPuzzleRush) {
     if (!state.currentPuzzleRush.submitted) {
+      const forfeitBtn = el('button', 'btn', { title: 'Forfeit this Puzzle Rush puzzle' });
+      forfeitBtn.innerHTML = ICONS.xSm + ' Forfeit';
+      forfeitBtn.onclick = confirmForfeitPuzzleRush;
+      actions.appendChild(forfeitBtn);
       const clearBtn = el('button', 'btn', { title: 'Clear the current Puzzle Rush circuit' });
       clearBtn.innerHTML = ICONS.trashSm + ' Clear';
       clearBtn.onclick = () => {

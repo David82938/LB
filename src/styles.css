@@ -393,7 +393,7 @@ svg { display: block; }
 .truth-table th, .truth-table td { min-width: 28px; padding: 4px 8px; text-align: center; border: 1px solid var(--border); }
 .truth-table th { color: var(--primary); font-weight: 600; }
 .truth-table td.truth-table-mismatch { color: var(--destructive); background: oklch(0.577 0.245 27.325 / 15%); font-weight: 700; }
-.truth-table tr.truth-row-correct td { background: oklch(0.7 0.15 145 / 12%); }
+.truth-table tr.truth-row-correct td { background: oklch(1 0 0 / 12%); }
 .truth-table tr.truth-row-incorrect td { background: oklch(0.577 0.245 27.325 / 12%); }
 .truth-table-result { margin-bottom: 12px; font-size: 12px; }
 .truth-table-result > strong { display: block; margin-bottom: 4px; color: var(--foreground); }

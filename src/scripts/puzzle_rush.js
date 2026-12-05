@@ -409,40 +409,110 @@ function generatePuzzleRushPuzzle(difficulty) {
       createNode('INPUT', { x: 0, y: 0 }, { name: String(index) }));
     const outputNodes = Array.from({ length: profile.outputCount }, (_, index) =>
       createNode('OUTPUT', { x: 0, y: 0 }, { name: String(index) }));
-    const gateNodes = Array.from({ length: gateCount }, () =>
-      createNode(randomPuzzleRushItem(PUZZLE_RUSH_GATE_KINDS), { x: 0, y: 0 }));
+
+    const gateKinds = [];
+    for (let index = 0; index < gateCount; index++) {
+      let kind;
+      do {
+        kind = randomPuzzleRushItem(PUZZLE_RUSH_GATE_KINDS);
+      } while (kind === 'NOT' && gateKinds[index - 1] === 'NOT');
+      gateKinds.push(kind);
+    }
+
+    const gateNodes = gateKinds.map(kind => createNode(kind, { x: 0, y: 0 }));
     const solutionNodes = [...inputNodes, ...gateNodes, ...outputNodes];
     const solutionConnections = [];
-    const availableSignals = inputNodes.map(node => ({ nodeId: node.id, pinId: 'out' }));
+    const usedInputIds = new Set();
     const gateSignals = [];
-    let previousGateSignal = null;
 
-    gateNodes.forEach(gate => {
-      const sources = availableSignals.filter(signal =>
-        !previousGateSignal || signal.nodeId !== previousGateSignal.nodeId);
-      const firstSource = previousGateSignal || randomPuzzleRushItem(availableSignals);
-      const inputSources = [firstSource];
-      if (gate.inputs.length > 1) {
-        inputSources.push(randomPuzzleRushItem(sources));
-      }
-      gate.inputs.forEach((pin, pinIndex) => {
-        const source = inputSources[pinIndex];
+    gateNodes.forEach((gate, gateIndex) => {
+      const inputSignals = inputNodes.map(node => ({ nodeId: node.id, pinId: 'out' }));
+      const unusedInputSignals = inputSignals.filter(signal => !usedInputIds.has(signal.nodeId));
+
+      if (gate.inputs.length === 1) {
+        let source;
+        if (unusedInputSignals.length && gateIndex % 2 === 0) {
+          source = randomPuzzleRushItem(unusedInputSignals);
+        } else if (gateSignals.length) {
+          const recentSignals = gateSignals.slice(-Math.min(4, gateSignals.length));
+          source = randomPuzzleRushItem(recentSignals);
+        } else {
+          source = randomPuzzleRushItem(inputSignals);
+        }
+        if (inputNodes.some(node => node.id === source.nodeId)) usedInputIds.add(source.nodeId);
         solutionConnections.push({
           id: uid('rush-solution'),
           fromNode: source.nodeId,
           fromPin: source.pinId,
           toNode: gate.id,
-          toPin: pin.id,
+          toPin: gate.inputs[0].id,
         });
-      });
-      previousGateSignal = { nodeId: gate.id, pinId: gate.outputs[0].id };
-      availableSignals.push(previousGateSignal);
-      gateSignals.push(previousGateSignal);
+      } else {
+        let firstSource;
+        let secondSource;
+        if (gateIndex === 0) {
+          const shuffled = inputSignals.slice().sort(() => Math.random() - 0.5);
+          firstSource = shuffled[0];
+          secondSource = shuffled[1];
+        } else {
+          const recentSignals = gateSignals.slice(-Math.min(5, gateSignals.length));
+          const branchSignals = recentSignals.length ? recentSignals : inputSignals;
+          firstSource = randomPuzzleRushItem(branchSignals);
+          if (unusedInputSignals.length) {
+            secondSource = randomPuzzleRushItem(unusedInputSignals);
+          } else {
+            const alternatives = [...inputSignals, ...recentSignals]
+              .filter(signal => signal.nodeId !== firstSource.nodeId);
+            secondSource = alternatives.length
+              ? randomPuzzleRushItem(alternatives)
+              : randomPuzzleRushItem(inputSignals);
+          }
+          if (secondSource.nodeId === firstSource.nodeId) {
+            const replacement = [...inputSignals, ...recentSignals]
+              .find(signal => signal.nodeId !== firstSource.nodeId);
+            if (replacement) secondSource = replacement;
+          }
+        }
+
+        [firstSource, secondSource].forEach((source, pinIndex) => {
+          if (inputNodes.some(node => node.id === source.nodeId)) usedInputIds.add(source.nodeId);
+          solutionConnections.push({
+            id: uid('rush-solution'),
+            fromNode: source.nodeId,
+            fromPin: source.pinId,
+            toNode: gate.id,
+            toPin: gate.inputs[pinIndex].id,
+          });
+        });
+      }
+
+      gateSignals.push({ nodeId: gate.id, pinId: gate.outputs[0].id });
+    });
+
+    inputNodes.forEach((inputNode, inputIndex) => {
+      if (usedInputIds.has(inputNode.id)) return;
+      const gate = gateNodes[(inputIndex + 1) % gateNodes.length];
+      const replacement = solutionConnections.find(connection =>
+        connection.toNode === gate.id && gate.inputs.some(pin => pin.id === connection.toPin));
+      if (replacement) {
+        replacement.fromNode = inputNode.id;
+        replacement.fromPin = 'out';
+      } else {
+        solutionConnections.push({
+          id: uid('rush-solution'),
+          fromNode: inputNode.id,
+          fromPin: 'out',
+          toNode: gate.id,
+          toPin: gate.inputs[0].id,
+        });
+      }
+      usedInputIds.add(inputNode.id);
     });
 
     const inputRows = Array.from({ length: rowCount }, (_, rowIndex) =>
       Array.from({ length: profile.inputCount }, (_, inputIndex) =>
         Boolean((rowIndex >> (profile.inputCount - inputIndex - 1)) & 1)));
+
     const gateTruthTables = new Map(gateNodes.map(gate => [gate.id, []]));
     inputRows.forEach(inputs => {
       const overrides = new Map(inputNodes.map((node, index) => [node.id, inputs[index]]));
@@ -456,23 +526,23 @@ function generatePuzzleRushPuzzle(difficulty) {
 
     const outputCandidates = [];
     const seenOutputFunctions = new Set();
-    gateSignals.forEach(signal => {
-      const values = gateTruthTables.get(signal.nodeId);
-      if (values.every(value => value === values[0])) return;
+    gateNodes.forEach(gate => {
+      const values = gateTruthTables.get(gate.id);
+      if (!values || values.every(value => value === values[0])) return;
       const signature = values.map(value => value ? '1' : '0').join('');
       if (seenOutputFunctions.has(signature)) return;
       seenOutputFunctions.add(signature);
-      outputCandidates.push(signal);
+      outputCandidates.push({ nodeId: gate.id, pinId: gate.outputs[0].id });
     });
     if (outputCandidates.length < profile.outputCount) continue;
 
-    const outputSignals = [];
-    while (outputSignals.length < profile.outputCount) {
+    const selectedOutputSignals = [];
+    while (selectedOutputSignals.length < profile.outputCount) {
       const candidateIndex = Math.floor(Math.random() * outputCandidates.length);
-      outputSignals.push(outputCandidates.splice(candidateIndex, 1)[0]);
+      selectedOutputSignals.push(outputCandidates.splice(candidateIndex, 1)[0]);
     }
     outputNodes.forEach((node, index) => {
-      const source = outputSignals[index];
+      const source = selectedOutputSignals[index];
       solutionConnections.push({
         id: uid('rush-solution'),
         fromNode: source.nodeId,
@@ -480,6 +550,34 @@ function generatePuzzleRushPuzzle(difficulty) {
         toNode: node.id,
         toPin: 'in',
       });
+    });
+
+    gateNodes.forEach((gate, gateIndex) => {
+      const hasOutgoing = solutionConnections.some(connection =>
+        connection.fromNode === gate.id && connection.toNode !== gate.id);
+      if (hasOutgoing) return;
+
+      if (gateIndex + 1 < gateNodes.length) {
+        const downstream = gateNodes[gateIndex + 1];
+        const openPin = downstream.inputs.find(pin => !solutionConnections.some(connection =>
+          connection.toNode === downstream.id && connection.toPin === pin.id));
+        solutionConnections.push({
+          id: uid('rush-solution'),
+          fromNode: gate.id,
+          fromPin: gate.outputs[0].id,
+          toNode: downstream.id,
+          toPin: openPin ? openPin.id : downstream.inputs[0].id,
+        });
+      } else {
+        const output = outputNodes[gateIndex % outputNodes.length];
+        solutionConnections.push({
+          id: uid('rush-solution'),
+          fromNode: gate.id,
+          fromPin: gate.outputs[0].id,
+          toNode: output.id,
+          toPin: 'in',
+        });
+      }
     });
 
     const truthTable = inputRows.map(inputs => {
@@ -495,6 +593,9 @@ function generatePuzzleRushPuzzle(difficulty) {
       input_count: profile.inputCount,
       output_count: profile.outputCount,
       truth_table: truthTable,
+      solutionNodes,
+      solutionConnections,
+      forfeited: false,
     };
   }
 
@@ -692,12 +793,14 @@ function calculatePuzzleRushResult(run) {
       expectedOutputs,
       actualOutputs,
       correct,
-      points: correct ? pointsPerRow : -pointsPerRow,
+      points: run.puzzle.forfeited ? 0 : (correct ? pointsPerRow : -pointsPerRow),
     };
   });
   const correctRows = rows.filter(row => row.correct).length;
   const incorrectRows = rows.length - correctRows;
-  const points = Math.max(0, ((correctRows - incorrectRows) / rows.length) * multiplier);
+  const points = run.puzzle.forfeited
+    ? 0
+    : Math.max(0, ((correctRows - incorrectRows) / rows.length) * multiplier);
   run.totalPoints += points;
   return {
     rows,
@@ -876,4 +979,93 @@ function finishPuzzleRushRun() {
   state.graphOutputMemory.clear();
   state.view = 'puzzle-rush';
   notify();
+}
+
+function spawnPuzzleRushSolution() {
+  const run = state.currentPuzzleRush;
+  if (!run || isPuzzleRushLocked() || !run.puzzle.solutionNodes || !run.puzzle.solutionConnections) return;
+
+  const sourceNodes = run.puzzle.solutionNodes;
+  const sourceConnections = run.puzzle.solutionConnections;
+  const depthCache = new Map();
+  const sourceById = new Map(sourceNodes.map(node => [node.id, node]));
+
+  function getDepth(nodeId, visiting) {
+    if (depthCache.has(nodeId)) return depthCache.get(nodeId);
+    if (visiting.has(nodeId)) return 0;
+    const node = sourceById.get(nodeId);
+    if (!node) return 0;
+    if (node.kind === 'INPUT') {
+      depthCache.set(nodeId, 0);
+      return 0;
+    }
+    if (node.kind === 'OUTPUT') {
+      const inputs = sourceConnections.filter(connection => connection.toNode === nodeId);
+      const depth = inputs.length
+        ? 1 + Math.max(...inputs.map(connection => getDepth(connection.fromNode, new Set([...visiting, nodeId]))))
+        : 0;
+      depthCache.set(nodeId, depth);
+      return depth;
+    }
+    visiting.add(nodeId);
+    const inputs = sourceConnections.filter(connection => connection.toNode === nodeId);
+    const depth = inputs.length
+      ? 1 + Math.max(...inputs.map(connection => getDepth(connection.fromNode, visiting)))
+      : 1;
+    visiting.delete(nodeId);
+    depthCache.set(nodeId, depth);
+    return depth;
+  }
+
+  const depthGroups = new Map();
+  sourceNodes.forEach(node => {
+    const depth = getDepth(node.id, new Set());
+    if (!depthGroups.has(depth)) depthGroups.set(depth, []);
+    depthGroups.get(depth).push(node);
+  });
+
+  const nodes = sourceNodes.map(node => {
+    const depth = getDepth(node.id, new Set());
+    const group = depthGroups.get(depth);
+    const index = group.indexOf(node);
+    const y = 120 + index * 150;
+    const clone = {
+      ...node,
+      position: { x: 120 + depth * 180, y },
+      inputs: node.inputs.map(pin => ({ ...pin })),
+      outputs: node.outputs.map(pin => ({ ...pin })),
+    };
+    if (clone.kind === 'INPUT') clone.state = false;
+    return clone;
+  });
+  const connections = sourceConnections.map(connection => ({ ...connection }));
+
+  state.nodes = nodes;
+  state.connections = connections;
+  state.customBlocks = [];
+  state.pendingFrom = null;
+  state.selectedNodeIds = new Set();
+  state.selectionRect = null;
+  state.zoom = 1;
+  state.wireTransit = {};
+  wireInternals.clear();
+  state.graphOutputMemory.clear();
+  startPuzzleRushTimer();
+  notify();
+  showToast('Solution spawned', 'The generated solution circuit has been placed on the canvas.');
+}
+
+function confirmForfeitPuzzleRush() {
+  const run = state.currentPuzzleRush;
+  if (!run || run.submitted || run.puzzle.forfeited) return;
+  showConfirmDialog({
+    title: 'Forfeit this puzzle?',
+    message: 'This will place the generated solution on the canvas. This puzzle will award zero points regardless of the result.',
+    confirmLabel: 'Forfeit',
+    destructive: true,
+    onConfirm: () => {
+      run.puzzle.forfeited = true;
+      spawnPuzzleRushSolution();
+    },
+  });
 }
