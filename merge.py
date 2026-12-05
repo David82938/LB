@@ -69,7 +69,7 @@ def replace_placeholders(template: str, base_dir: Path = src_dir, seen: set[Path
             return indent
 
         lines = content.splitlines()
-        return '\n'.join(f'{indent}{line}' if line else indent for line in lines)
+        return '\n'.join(f'{indent}{line}' if line else '' for line in lines)
 
     return pattern.sub(repl, template)
 

@@ -139,7 +139,9 @@ function renderCanvas() {
       ? 'Drag gates from the sidebar to define this block\'s internal logic. Drag pins into empty space to create <span class="hl">toggles</span> (block inputs) and <span class="hl">lamps</span> (block outputs). Hit <span class="hl">Done</span> when finished.'
       : (state.currentPuzzle
         ? 'Drag the available gates from the left sidebar to build your circuit. Add toggles and lamps, then hit <span class="hl">Verify</span> to check it against the truth table.'
-        : `Drag ${state.currentProjectId ? 'a gate' : 'an <span class="hl">AND</span> or <span class="hl">NOT</span> gate'} from the left sidebar to get started. Drag output pins into empty space to create lamps; drag input pins into empty space to create toggles. Hit <span class="hl">Build</span> to wrap the whole circuit into a reusable block.`)
+        : state.currentPuzzleRush
+          ? 'Reverse-engineer the truth table above. Add the required toggles, lamps, and gates, then hit <span class="hl">Submit</span> before time runs out.'
+          : `Drag ${state.currentProjectId ? 'a gate' : 'an <span class="hl">AND</span> or <span class="hl">NOT</span> gate'} from the left sidebar to get started. Drag output pins into empty space to create lamps; drag input pins into empty space to create toggles. Hit <span class="hl">Build</span> to wrap the whole circuit into a reusable block.`)
     }</div></div>`;
   } else {
     emptyState.classList.add('hidden');
@@ -153,12 +155,17 @@ function renderCanvas() {
   renderZoomControls();
   renderSelectionOverlay();
 
-  // Scroll to middle on first node
+  // Keep the first node in view when the empty canvas becomes scrollable.
   if (hasNodes && !prevHadNodes) {
     requestAnimationFrame(() => {
       const scaledW = WORLD_WIDTH * state.zoom;
       const scaledH = WORLD_HEIGHT * state.zoom;
-      viewport.scrollTo(Math.max(0, (scaledW - viewport.clientWidth) / 2), Math.max(0, (scaledH - viewport.clientHeight) / 2));
+      const firstNode = state.nodes[0];
+      const nodeCenterX = (firstNode.position.x + nodeWidth(firstNode) / 2) * state.zoom;
+      const nodeCenterY = (firstNode.position.y + nodeHeight(firstNode) / 2) * state.zoom;
+      const scrollLeft = Math.max(0, Math.min(scaledW - viewport.clientWidth, nodeCenterX - viewport.clientWidth / 2));
+      const scrollTop = Math.max(0, Math.min(scaledH - viewport.clientHeight, nodeCenterY - viewport.clientHeight / 2));
+      viewport.scrollTo(scrollLeft, scrollTop);
     });
     prevHadNodes = true;
   }
@@ -231,7 +238,8 @@ function renderWires(evalResult) {
 }
 
 function renderSimulationFrame() {
-  if (state.view !== 'sandbox' && state.view !== 'puzzle' && state.view !== 'project') return;
+  if (state.view !== 'sandbox' && state.view !== 'puzzle' && state.view !== 'project'
+    && state.view !== 'puzzle-rush-game') return;
   const world = document.getElementById('world');
   if (!world) return;
 

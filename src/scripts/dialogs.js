@@ -3,7 +3,7 @@ function closeAllDialogs() {
   document.getElementById('dialogRoot').innerHTML = '';
 }
 
-function showDialog({ title, body, maxWidth }) {
+function showDialog({ title, body, maxWidth, dismissible = true }) {
   const root = document.getElementById('dialogRoot');
   const overlay = document.createElement('div');
   overlay.className = 'dialog-overlay';
@@ -12,7 +12,7 @@ function showDialog({ title, body, maxWidth }) {
   panel.innerHTML = `
     <div class="dialog-header">
       <h2>${escapeHtml(title)}</h2>
-      <button class="dialog-close">${ICONS.x}</button>
+      ${dismissible ? `<button class="dialog-close" type="button" aria-label="Close dialog">${ICONS.x}</button>` : ''}
     </div>
     <div class="dialog-body"></div>
   `;
@@ -22,11 +22,17 @@ function showDialog({ title, body, maxWidth }) {
   if (typeof body === 'string') bodyEl.innerHTML = body;
   else if (body instanceof HTMLElement) bodyEl.appendChild(body);
   const closeBtn = panel.querySelector('.dialog-close');
-  const close = () => { overlay.remove(); };
-  closeBtn.onclick = close;
-  overlay.onclick = (e) => { if (e.target === overlay) close(); };
-  const escHandler = (e) => { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', escHandler); } };
-  document.addEventListener('keydown', escHandler);
+  let escHandler = null;
+  const close = () => {
+    overlay.remove();
+    if (escHandler) document.removeEventListener('keydown', escHandler);
+  };
+  if (dismissible) {
+    closeBtn.onclick = close;
+    overlay.onclick = (e) => { if (e.target === overlay) close(); };
+    escHandler = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', escHandler);
+  }
   return { close, bodyEl, panel };
 }
 
@@ -149,6 +155,104 @@ function showProjectListSettingsDialog() {
       confirmLabel: 'Delete all',
       destructive: true,
       onConfirm: deleteAllProjects,
+    });
+  };
+}
+
+function showPuzzleRushRunDialog() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <section class="puzzle-settings-category">
+      <h3>Time</h3>
+      <p>Choose how long you have to solve truth tables during this run.</p>
+      <div class="form-group">
+        <label class="form-label" for="puzzleRushTimePreset">Allowed time</label>
+        <select class="form-input" id="puzzleRushTimePreset">
+          <option value="1">1 min</option>
+          <option value="2">2 min</option>
+          <option value="3">3 min</option>
+          <option value="5">5 min</option>
+          <option value="10">10 min</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <div class="form-group hidden" id="puzzleRushCustomTimeGroup">
+        <label class="form-label" for="puzzleRushCustomTime">Minutes</label>
+        <input class="form-input" id="puzzleRushCustomTime" type="number" min="1" step="any" placeholder="Enter minutes">
+      </div>
+    </section>
+    <section class="puzzle-settings-category">
+      <h3>Difficulty</h3>
+      <p>Choose how challenging the truth tables will be.</p>
+      <div class="form-group">
+        <label class="form-label" for="puzzleRushDifficultyPreset">Difficulty</label>
+        <select class="form-input" id="puzzleRushDifficultyPreset">
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
+          <option value="extreme">Extreme</option>
+        </select>
+      </div>
+    </section>
+    <section class="puzzle-settings-category">
+      <h3>Settings</h3>
+      <label class="puzzle-rush-toggle">
+        <input id="puzzleRushTemporary" type="checkbox" role="switch">
+        <span class="puzzle-rush-toggle-track" aria-hidden="true"></span>
+        <span>Temporary</span>
+      </label>
+      <label class="puzzle-rush-toggle">
+        <input id="puzzleRushSaveSettings" type="checkbox" role="switch">
+        <span class="puzzle-rush-toggle-track" aria-hidden="true"></span>
+        <span>Save settings</span>
+      </label>
+    </section>
+    <div class="dialog-actions">
+      <button class="btn btn-sm" id="puzzleRushRunCancelBtn" type="button">Cancel</button>
+      <button class="btn btn-primary" id="puzzleRushRunStartBtn" type="button">Start</button>
+    </div>
+  `;
+  const dlg = showDialog({ title: 'New Run', body, maxWidth: 'medium' });
+  const timePreset = body.querySelector('#puzzleRushTimePreset');
+  const customTimeGroup = body.querySelector('#puzzleRushCustomTimeGroup');
+  const customTimeInput = body.querySelector('#puzzleRushCustomTime');
+  const difficultyPreset = body.querySelector('#puzzleRushDifficultyPreset');
+  const savedSettings = loadPuzzleRushSettings();
+  if (savedSettings) {
+    const presetValue = ['1', '2', '3', '5', '10']
+      .find(value => Number(value) === savedSettings.timeLimitMinutes);
+    if (presetValue) {
+      timePreset.value = presetValue;
+    } else {
+      timePreset.value = 'custom';
+      customTimeGroup.classList.remove('hidden');
+      customTimeInput.value = String(savedSettings.timeLimitMinutes);
+    }
+    difficultyPreset.value = savedSettings.difficulty;
+  }
+  timePreset.addEventListener('change', () => {
+    customTimeGroup.classList.toggle('hidden', timePreset.value !== 'custom');
+  });
+  body.querySelector('#puzzleRushRunCancelBtn').onclick = () => dlg.close();
+  body.querySelector('#puzzleRushRunStartBtn').onclick = () => {
+    const minutes = Number(timePreset.value === 'custom'
+      ? body.querySelector('#puzzleRushCustomTime').value
+      : timePreset.value);
+    const timeLimitMs = Math.round(minutes * 60000);
+    if (!Number.isFinite(minutes) || minutes < 1 || !Number.isSafeInteger(timeLimitMs)) {
+      showToast('Invalid time limit', 'Enter at least one minute.', 'toast-error');
+      if (timePreset.value === 'custom') customTimeInput.focus();
+      return;
+    }
+    const difficulty = difficultyPreset.value;
+    const saveSettings = body.querySelector('#puzzleRushSaveSettings').checked;
+    if (saveSettings) savePuzzleRushSettings({ timeLimitMinutes: minutes, difficulty });
+    dlg.close();
+    startPuzzleRushRun({
+      difficulty,
+      timeLimitMs,
+      temporary: body.querySelector('#puzzleRushTemporary').checked,
+      saveSettings,
     });
   };
 }
@@ -296,10 +400,19 @@ function renderTruthTableMarkup(puzzle) {
 }
 
 function showPuzzleTruthTableWindow() {
-  if (!state.currentPuzzle) return;
+  const puzzle = state.currentPuzzle
+    ? state.currentPuzzle.puzzle
+    : state.currentPuzzleRush
+      ? state.currentPuzzleRush.puzzle
+      : null;
+  if (!puzzle) return;
   if (document.getElementById('puzzleTruthTableWindow')) return;
 
-  const panel = el('div', 'puzzle-truth-window', { id: 'puzzleTruthTableWindow', role: 'dialog', 'aria-label': 'Puzzle truth table' });
+  const panel = el('div', 'puzzle-truth-window', {
+    id: 'puzzleTruthTableWindow',
+    role: 'dialog',
+    'aria-label': state.currentPuzzleRush ? 'Puzzle Rush truth table' : 'Puzzle truth table',
+  });
   const header = el('div', 'puzzle-truth-window-header');
   const closeButton = el('button', 'puzzle-truth-window-close', {
     type: 'button',
@@ -312,7 +425,7 @@ function showPuzzleTruthTableWindow() {
   panel.appendChild(header);
 
   const table = el('div', 'puzzle-truth-window-body');
-  table.innerHTML = renderTruthTableMarkup(state.currentPuzzle.puzzle);
+  table.innerHTML = renderTruthTableMarkup(puzzle);
   panel.appendChild(table);
   document.body.appendChild(panel);
 
@@ -349,12 +462,17 @@ function showPuzzleTruthTableWindow() {
 function showSettings() {
   const body = document.createElement('div');
   const wireDelay = state.wireDelay;
-  const puzzle = state.currentPuzzle && state.currentPuzzle.puzzle;
+  const rush = state.currentPuzzleRush;
+  const puzzle = state.currentPuzzle
+    ? state.currentPuzzle.puzzle
+    : rush
+      ? rush.puzzle
+      : null;
   const project = state.currentProjectId ? getCurrentProject() : null;
   const projectSettings = puzzle
     ? `
       <div class="settings-section">
-        <div class="settings-label"><span>Puzzle truth table</span></div>
+        <div class="settings-label"><span>${rush ? 'Puzzle Rush' : 'Puzzle'} truth table</span></div>
         <p class="settings-description">${puzzle.input_count} input(s) · ${puzzle.output_count} output(s)</p>
         ${renderSettingsTruthTable(puzzle)}
       </div>
@@ -390,7 +508,18 @@ function showSettings() {
         </div>
       </div>
     `;
-  const resetSettings = puzzle
+  const resetSettings = rush
+    ? `
+      <div class="settings-section">
+        <div class="settings-label"><span>Return to Puzzle Rush</span></div>
+        <p class="settings-description">Cancel this run and discard its points.</p>
+        <div class="dialog-actions" style="justify-content:flex-start">
+          <button class="btn btn-sm" id="resetBtn">Cancel run</button>
+          <button class="btn btn-sm" id="finishRunBtn">Finish run</button>
+        </div>
+      </div>
+    `
+    : puzzle
     ? `
       <div class="settings-section">
         <div class="settings-label"><span>Return to puzzles</span></div>
@@ -425,7 +554,22 @@ function showSettings() {
     setWireDelay(v);
     delayValue.textContent = `${v}ms`;
   });
-  if (!puzzle && !project) {
+  if (rush) {
+    body.querySelector('#showPuzzleTruthTableBtn').onclick = showPuzzleTruthTableWindow;
+    body.querySelector('#resetBtn').onclick = () => {
+      dlg.close();
+      confirmCancelPuzzleRush();
+    };
+    body.querySelector('#finishRunBtn').onclick = () => {
+      dlg.close();
+      showConfirmDialog({
+        title: 'Finish Puzzle Rush?',
+        message: 'This will end your current run.',
+        confirmLabel: 'Finish run',
+        onConfirm: forceFinishPuzzleRushRun,
+      });
+    };
+  } else if (!puzzle && !project) {
     body.querySelector('#exportBtn').onclick = exportStateToJson;
     body.querySelector('#importBtn').onclick = chooseImportJsonFile;
     body.querySelector('#resetBtn').onclick = () => {

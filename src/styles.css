@@ -366,17 +366,35 @@ svg { display: block; }
 .dialog-body p { font-size: 14px; color: var(--muted-foreground); line-height: 1.6; margin-bottom: 20px; white-space: pre-line; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .puzzle-save-option { display: flex; align-items: flex-start; gap: 8px; margin: -4px 0 20px; font-size: 12px; color: var(--muted-foreground); }
-.puzzle-save-option input { margin-top: 3px; accent-color: var(--primary); }
+.puzzle-save-option input { margin-top: 3px; }
 .puzzle-settings-category + .puzzle-settings-category { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
 .puzzle-settings-category h3 { margin-bottom: 6px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); }
+.puzzle-rush-toggle { position: relative; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--muted-foreground); font-size: 12px; cursor: pointer; }
+.puzzle-settings-category h3 + .puzzle-rush-toggle { margin-top: 8px; }
+.puzzle-rush-toggle input[type="checkbox"] { position: absolute; width: 1px; height: 1px; flex: none; margin: 0; opacity: 0; }
+.puzzle-rush-toggle-track { position: relative; width: 38px; height: 22px; flex: 0 0 38px; border: 1px solid var(--muted-foreground); border-radius: 999px; background: oklch(1 0 0 / 8%); transition: background 0.15s, border-color 0.15s; }
+.puzzle-rush-toggle-track::before { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted-foreground); transition: transform 0.15s, background 0.15s; }
+.puzzle-rush-toggle input:checked + .puzzle-rush-toggle-track { border-color: var(--primary); background: var(--primary); }
+.puzzle-rush-toggle input:checked + .puzzle-rush-toggle-track::before { transform: translateX(16px); background: var(--primary-foreground); }
+.puzzle-rush-toggle input:focus-visible + .puzzle-rush-toggle-track { outline: 2px solid var(--ring); outline-offset: 2px; }
 .puzzle-settings-category p { margin-bottom: 12px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
 .puzzle-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .puzzle-settings-category.dangerous h3 { color: var(--destructive); }
+.puzzle-rush-personal-bests { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.puzzle-rush-personal-bests h3 { grid-column: 1 / -1; }
+.puzzle-rush-personal-best { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 7px; background: oklch(1 0 0 / 3%); }
+.puzzle-rush-personal-best-label { display: block; min-height: 32px; color: var(--muted-foreground); font-size: 10px; line-height: 1.4; }
+.puzzle-rush-personal-best-value { display: block; margin-top: 6px; color: var(--primary); font-family: monospace; font-size: 18px; font-weight: 700; text-shadow: 0 0 8px oklch(0.577 0.245 27.325 / 70%); overflow-wrap: anywhere; }
+.puzzle-rush-personal-best-unit { color: var(--muted-foreground); font-size: 10px; }
+.puzzle-rush-completion-score { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: -4px 0 20px; padding: 16px; border: 1px solid oklch(0.577 0.245 27.325 / 35%); border-radius: 8px; background: oklch(0.577 0.245 27.325 / 7%); color: var(--muted-foreground); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.puzzle-rush-completion-score strong { color: var(--primary); font-family: monospace; font-size: 36px; line-height: 1.15; text-shadow: 0 0 8px oklch(0.577 0.245 27.325 / 75%); }
 .truth-table-scroll { max-width: 100%; overflow-x: auto; }
 .truth-table { border-collapse: collapse; margin: 8px 0 16px; font-family: monospace; font-size: 12px; }
 .truth-table th, .truth-table td { min-width: 28px; padding: 4px 8px; text-align: center; border: 1px solid var(--border); }
 .truth-table th { color: var(--primary); font-weight: 600; }
 .truth-table td.truth-table-mismatch { color: var(--destructive); background: oklch(0.577 0.245 27.325 / 15%); font-weight: 700; }
+.truth-table tr.truth-row-correct td { background: oklch(0.7 0.15 145 / 12%); }
+.truth-table tr.truth-row-incorrect td { background: oklch(0.577 0.245 27.325 / 12%); }
 .truth-table-result { margin-bottom: 12px; font-size: 12px; }
 .truth-table-result > strong { display: block; margin-bottom: 4px; color: var(--foreground); }
 .puzzle-truth-window { position: fixed; z-index: 45; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto; border: 1px solid var(--primary); border-radius: 8px; background: var(--popover); box-shadow: 0 16px 48px rgba(0, 0, 0, .55); }
@@ -405,6 +423,19 @@ svg { display: block; }
 .form-input:focus { border-color: var(--primary); }
 select.form-input { color-scheme: dark; }
 select.form-input option { background: var(--popover); color: var(--foreground); }
+input[type="checkbox"] {
+  appearance: none; width: 18px; height: 18px; flex: 0 0 18px; display: inline-grid; place-content: center;
+  border: 1px solid var(--muted-foreground); border-radius: 4px; background: oklch(1 0 0 / 6%);
+  color: var(--primary-foreground); cursor: pointer;
+}
+input[type="checkbox"]::before {
+  content: ""; width: 9px; height: 5px; border: 2px solid currentColor; border-top: 0; border-right: 0;
+  transform: rotate(-45deg) scale(0); transition: transform 0.12s ease-in-out;
+}
+input[type="checkbox"]:checked { border-color: var(--primary); background: var(--primary); }
+input[type="checkbox"]:checked::before { transform: rotate(-45deg) scale(1); }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: 0.5; cursor: not-allowed; }
 .form-hint { font-size: 10px; color: oklch(0.708 0 0 / 70%); margin-top: 4px; }
 .project-metadata-fields .form-group { margin-bottom: 12px; }
 .project-metadata-fields .form-hint { margin: -4px 0 16px; }
@@ -450,7 +481,7 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 .menu-brand h1 { font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.03em; }
 .menu-cpu { width: 72px; height: 72px; display: grid; place-items: center; border: 1px solid oklch(0.577 0.245 27.325 / 45%); border-radius: 18px; color: var(--primary); background: oklch(0.577 0.245 27.325 / 8%); box-shadow: 0 18px 50px rgba(0,0,0,.28); }
 .menu-cpu svg { width: 38px; height: 38px; }
-.mode-grid { width: min(760px, 90vw); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.mode-grid { width: min(920px, 90vw); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .mode-card { min-height: 190px; padding: 24px; text-align: left; border: 1px solid var(--border); border-radius: 14px; background: var(--card); display: flex; flex-direction: column; justify-content: flex-end; transition: transform .18s, border-color .18s, background .18s; }
 .mode-card:hover { transform: translateY(-4px); border-color: oklch(0.577 0.245 27.325 / 55%); background: oklch(0.577 0.245 27.325 / 7%); }
 .mode-card strong { font-size: 24px; margin: 8px 0 4px; }
@@ -469,10 +500,19 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 .project-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .project-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 .project-card small { color: var(--muted-foreground); white-space: nowrap; }
+.puzzle-rush-run-history { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.puzzle-rush-run-header, .puzzle-rush-run-row { min-width: 680px; display: grid; grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(120px, 1fr)); align-items: center; }
+.puzzle-rush-run-header { border-bottom: 1px solid var(--border); background: oklch(1 0 0 / 3%); }
+.puzzle-rush-run-heading { min-width: 0; height: 44px; padding: 0 14px; display: flex; align-items: center; justify-content: flex-start; gap: 6px; color: var(--muted-foreground); font-size: 10px; font-weight: 600; letter-spacing: .08em; text-align: left; }
+.puzzle-rush-run-heading:hover, .puzzle-rush-run-heading[aria-pressed="true"] { color: var(--foreground); }
+.puzzle-rush-sort-arrow { color: var(--primary); font-size: 12px; }
+.puzzle-rush-run-row { min-height: 52px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
+.puzzle-rush-run-row:last-child { border-bottom: 0; }
+.puzzle-rush-run-row > span { min-width: 0; padding: 8px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.puzzle-rush-runs-empty { padding: 24px; color: var(--muted-foreground); font-size: 13px; text-align: center; }
 .project-empty { width: 100%; padding: 34px 18px; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted-foreground); text-align: center; }
 .project-gate-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: -4px 0 18px; }
 .project-gate-options label { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; }
-.project-gate-options input { accent-color: var(--primary); }
 .project-description-input { min-height: 72px; resize: vertical; }
 .project-status-label { color: var(--muted-foreground); }
 .puzzle-card { position: relative; width: 100%; min-width: 0; height: 190px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 12px; background: var(--card); display: flex; align-items: center; justify-content: center; padding: 38px 18px 18px; transition: transform .18s, border-color .18s, background .18s; }
@@ -496,6 +536,7 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 .puzzle-progress-track { width: 88px; height: 6px; overflow: hidden; border-radius: 999px; background: oklch(1 0 0 / 10%); }
 .puzzle-progress-track > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width .2s ease; }
 @media (max-width: 760px) {
+  .mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mode-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
   .puzzle-heading-actions { justify-content: flex-start; }
   .puzzle-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -505,7 +546,10 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
   .project-card small { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (max-width: 520px) {
+  .mode-grid { grid-template-columns: minmax(0, 1fr); }
   .puzzle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .puzzle-rush-personal-bests { grid-template-columns: minmax(0, 1fr); }
+  .puzzle-rush-personal-bests h3 { grid-column: 1; }
 }
 @media (max-width: 360px) {
   .puzzle-grid { grid-template-columns: minmax(0, 1fr); }
@@ -559,6 +603,11 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
   .bottom-stats .stat { min-width: 0; white-space: nowrap; }
   .bottom-stats .puzzle-status-label,
   .bottom-stats .project-status-label { overflow: hidden; text-overflow: ellipsis; }
+  #bottomBar.puzzle-rush-active { flex-direction: column; align-items: stretch; }
+  #bottomBar.puzzle-rush-active .bottom-stats { flex: 0 0 auto; flex-wrap: wrap; overflow: visible; gap: 4px 8px; }
+  #bottomBar.puzzle-rush-active .bottom-actions { justify-content: flex-end; }
+  #bottomBar.puzzle-rush-active .bottom-stats .divider { display: none; }
+  #bottomBar.puzzle-rush-active .bottom-stats .puzzle-rush-stat { font-size: 9px; }
   .bottom-actions { flex-shrink: 0; gap: 4px; }
   .bottom-actions .btn { height: 32px; padding: 0 8px; font-size: 11px; }
 }
@@ -566,7 +615,7 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 420px) {
   .header-right .editing-indicator { max-width: 92px; font-size: 9px; }
   #bottomBar { align-items: center; }
-  .bottom-stats > .stat:not(.puzzle-status-label):not(.project-status-label),
+  .bottom-stats > .stat:not(.puzzle-status-label):not(.project-status-label):not(.puzzle-rush-stat),
   .bottom-stats > .divider { display: none; }
   .bottom-actions .btn { gap: 4px; padding: 0 6px; }
 }

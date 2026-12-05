@@ -19,7 +19,8 @@ function el(tag, className, attrs, children) {
 function renderMenu() {
   const app = document.getElementById('app');
   const menuRoot = document.getElementById('menuRoot');
-  const editorVisible = state.view === 'sandbox' || state.view === 'puzzle' || state.view === 'project';
+  const editorVisible = state.view === 'sandbox' || state.view === 'puzzle' || state.view === 'project'
+    || state.view === 'puzzle-rush-game';
   app.classList.toggle('hidden', !editorVisible);
   menuRoot.classList.toggle('hidden', editorVisible);
   if (editorVisible) {
@@ -145,6 +146,32 @@ function renderMenu() {
     return;
   }
 
+  if (state.view === 'puzzle-rush') {
+    menuRoot.innerHTML = `
+      <div class="mode-screen">
+        <div class="mode-heading">
+          <div>
+            <div class="mode-eyebrow">Timed Mode</div>
+            <h2>Puzzle Rush</h2>
+          </div>
+          <div class="puzzle-heading-actions">
+            <button class="btn btn-primary" id="puzzleRushNewRunBtn" type="button">New Run</button>
+            <button class="btn" id="puzzleRushSettingsBtn" type="button">Settings</button>
+            <button class="btn mode-back" id="puzzleRushBackBtn" type="button">Back to main Menu</button>
+          </div>
+        </div>
+        ${renderPuzzleRushRunHistory()}
+      </div>
+    `;
+    document.getElementById('puzzleRushNewRunBtn').onclick = showPuzzleRushRunDialog;
+    document.getElementById('puzzleRushSettingsBtn').onclick = showPuzzleRushSettingsDialog;
+    document.getElementById('puzzleRushBackBtn').onclick = showMainMenu;
+    menuRoot.querySelectorAll('.puzzle-rush-run-heading').forEach(button => {
+      button.onclick = () => setPuzzleRushRunSort(button.dataset.sortKey);
+    });
+    return;
+  }
+
   menuRoot.innerHTML = `
     <div class="menu-screen">
       <div class="menu-brand">
@@ -155,18 +182,24 @@ function renderMenu() {
         <button class="mode-card" id="sandboxModeBtn" type="button">
           <span class="mode-card-label">Play</span>
           <strong>Sandbox Mode</strong>
-          <span>Build circuits out of primitive gates</span>
+          <span>Build circuits out of primitive gates and make new blocks out of them</span>
         </button>
         <button class="mode-card" id="puzzleModeBtn" type="button">
           <span class="mode-card-label">Challenge</span>
           <strong>Puzzle Mode</strong>
           <span>Complete challenges with limited inventory</span>
         </button>
+        <button class="mode-card" id="puzzleRushModeBtn" type="button">
+          <span class="mode-card-label">Timed</span>
+          <strong>Puzzle Rush</strong>
+          <span>Reverse-engineer truth tables within a time limit</span>
+        </button>
       </div>
     </div>
   `;
   document.getElementById('sandboxModeBtn').onclick = showSandbox;
   document.getElementById('puzzleModeBtn').onclick = showPuzzleMenu;
+  document.getElementById('puzzleRushModeBtn').onclick = showPuzzleRush;
 }
 
 function setMobileSidebarOpen(open) {
@@ -188,7 +221,13 @@ function renderHeader() {
   const headerBrand = document.getElementById('headerBrand');
   if (headerBrand) {
     headerBrand.classList.add('menu-link');
-    headerBrand.onclick = state.currentProjectId ? showProjectsMenu : state.currentPuzzle ? showPuzzleMenu : showMainMenu;
+    headerBrand.onclick = state.currentPuzzleRush
+      ? confirmCancelPuzzleRush
+      : state.currentProjectId
+        ? showProjectsMenu
+        : state.currentPuzzle
+          ? showPuzzleMenu
+          : showMainMenu;
   }
   const headerRight = document.getElementById('headerRight');
   const isEditing = state.editingBlockId !== null;
@@ -271,7 +310,9 @@ function renderSidebar() {
   };
   const puzzleBlocks = state.currentPuzzle ? Object.keys(state.currentPuzzle.blockInventory) : null;
   const project = getCurrentProject();
-  const blockKinds = puzzleBlocks || (project ? project.availableGates : ['AND', 'NOT']);
+  const blockKinds = puzzleBlocks || (state.currentPuzzleRush
+    ? PROJECT_GATE_KINDS
+    : project ? project.availableGates : ['AND', 'NOT']);
   const builtins = blockKinds.map(kind => ({
     kind,
     label: kind,
@@ -281,7 +322,7 @@ function renderSidebar() {
   }));
   const reverseWireUsed = state.nodes.some(node => node.kind === 'WIRE_REVERSE')
     || state.customBlocks.some(def => definitionUsesReverseWire(def, state.customBlocks, new Set()));
-  const reverseWireVisible = !state.currentPuzzle && (
+  const reverseWireVisible = !state.currentPuzzle && !state.currentPuzzleRush && (
     state.secretWireUnlocked || reverseWireUsed
   );
   const sidebarItems = reverseWireVisible
@@ -303,9 +344,9 @@ function renderSidebar() {
       inCount: item.inCount,
       outCount: item.outCount,
       inventoryCount: state.currentPuzzle ? remaining : undefined,
-      disabled: remaining <= 0,
+      disabled: remaining <= 0 || isPuzzleRushLocked(),
       onAdd: () => {
-        if (remaining > 0) {
+        if (remaining > 0 && !isPuzzleRushLocked()) {
           addNodeFromTemplate(item.kind, { x: WORLD_WIDTH / 2 - 70, y: WORLD_HEIGHT / 2 - 30 });
           closeMobileSidebar();
         }
@@ -472,39 +513,56 @@ function startDescEdit(item, opts, descDiv) {
 function renderBottomBar() {
   const stats = document.getElementById('bottomStats');
   const actions = document.getElementById('bottomActions');
+  document.getElementById('bottomBar').classList.toggle('puzzle-rush-active', Boolean(state.currentPuzzleRush));
   const isEditing = state.editingBlockId !== null;
   const isSelecting = state.selectionMode;
   const editingBlock = state.customBlocks.find(b => b.id === state.editingBlockId);
 
   stats.innerHTML = '';
-  const blocksStat = el('span', 'stat');
-  blocksStat.innerHTML = `<span class="num">${state.nodes.length}</span> blocks`;
-  stats.appendChild(blocksStat);
-  stats.appendChild(el('div', 'divider'));
-  const wiresStat = el('span', 'stat');
-  wiresStat.innerHTML = `<span class="num">${state.connections.length}</span> wires`;
-  stats.appendChild(wiresStat);
-  if (state.currentPuzzle) {
+  if (state.currentPuzzleRush) {
+    const run = state.currentPuzzleRush;
+    const difficultyStat = el('span', 'stat puzzle-rush-stat');
+    difficultyStat.textContent = `Difficulty: ${run.difficulty.toUpperCase()}`;
+    stats.appendChild(difficultyStat);
     stats.appendChild(el('div', 'divider'));
-    const puzzleStat = el('span', 'stat puzzle-status-label');
-    puzzleStat.textContent = `${state.currentPuzzle.puzzle.title} · ${state.puzzleProgress[state.currentPuzzleId] ? 'Solved' : 'Not solved'}`;
-    stats.appendChild(puzzleStat);
-  } else if (state.currentProjectId) {
+    const pointsStat = el('span', 'stat puzzle-rush-stat');
+    pointsStat.textContent = `Total points: ${formatPuzzleRushPoints(run.totalPoints)}`;
+    stats.appendChild(pointsStat);
     stats.appendChild(el('div', 'divider'));
-    const projectStat = el('span', 'stat project-status-label');
-    projectStat.textContent = getCurrentProject() ? getCurrentProject().name : '';
-    stats.appendChild(projectStat);
-  }
-  if (!state.currentPuzzle && isEditing) {
+    const timeStat = el('span', 'stat puzzle-rush-stat');
+    timeStat.textContent = 'Time remaining: ';
+    timeStat.appendChild(el('span', 'num', { id: 'puzzleRushTimeRemaining' }, formatPuzzleRushTime(run.timeRemainingMs)));
+    stats.appendChild(timeStat);
+  } else {
+    const blocksStat = el('span', 'stat');
+    blocksStat.innerHTML = `<span class="num">${state.nodes.length}</span> blocks`;
+    stats.appendChild(blocksStat);
     stats.appendChild(el('div', 'divider'));
-    const editStat = el('span', 'stat editing-label');
-    editStat.textContent = 'editing ' + (editingBlock ? editingBlock.name : 'block');
-    stats.appendChild(editStat);
-  } else if (!state.currentPuzzle && isSelecting) {
-    stats.appendChild(el('div', 'divider'));
-    const selectionStat = el('span', 'stat editing-label');
-    selectionStat.textContent = 'selecting block';
-    stats.appendChild(selectionStat);
+    const wiresStat = el('span', 'stat');
+    wiresStat.innerHTML = `<span class="num">${state.connections.length}</span> wires`;
+    stats.appendChild(wiresStat);
+    if (state.currentPuzzle) {
+      stats.appendChild(el('div', 'divider'));
+      const puzzleStat = el('span', 'stat puzzle-status-label');
+      puzzleStat.textContent = `${state.currentPuzzle.puzzle.title} · ${state.puzzleProgress[state.currentPuzzleId] ? 'Solved' : 'Not solved'}`;
+      stats.appendChild(puzzleStat);
+    } else if (state.currentProjectId) {
+      stats.appendChild(el('div', 'divider'));
+      const projectStat = el('span', 'stat project-status-label');
+      projectStat.textContent = getCurrentProject() ? getCurrentProject().name : '';
+      stats.appendChild(projectStat);
+    }
+    if (!state.currentPuzzle && isEditing) {
+      stats.appendChild(el('div', 'divider'));
+      const editStat = el('span', 'stat editing-label');
+      editStat.textContent = 'editing ' + (editingBlock ? editingBlock.name : 'block');
+      stats.appendChild(editStat);
+    } else if (!state.currentPuzzle && isSelecting) {
+      stats.appendChild(el('div', 'divider'));
+      const selectionStat = el('span', 'stat editing-label');
+      selectionStat.textContent = 'selecting block';
+      stats.appendChild(selectionStat);
+    }
   }
 
   actions.innerHTML = '';
@@ -549,6 +607,34 @@ function renderBottomBar() {
     };
     actions.appendChild(cancelBtn);
     actions.appendChild(doneBtn);
+  } else if (state.currentPuzzleRush) {
+    if (!state.currentPuzzleRush.submitted) {
+      const clearBtn = el('button', 'btn', { title: 'Clear the current Puzzle Rush circuit' });
+      clearBtn.innerHTML = ICONS.trashSm + ' Clear';
+      clearBtn.onclick = () => {
+        if (state.nodes.length === 0 && state.connections.length === 0) return;
+        showConfirmDialog({
+          title: 'Clear circuit?',
+          message: 'This removes all gates, toggles, lamps, and wires from the current circuit.',
+          confirmLabel: 'Clear',
+          destructive: true,
+          onConfirm: () => {
+            state.nodes = [];
+            state.connections = [];
+            state.pendingFrom = null;
+            state.selectedNodeIds = new Set();
+            wireInternals.clear();
+            state.wireTransit = {};
+            notify();
+          },
+        });
+      };
+      const submitBtn = el('button', 'btn btn-primary', { title: 'Submit this circuit for points' });
+      submitBtn.innerHTML = ICONS.check + ' Submit';
+      submitBtn.onclick = confirmSubmitPuzzleRush;
+      actions.appendChild(clearBtn);
+      actions.appendChild(submitBtn);
+    }
   } else if (state.currentPuzzle) {
     const clearBtn = el('button', 'btn', { title: 'Clear the puzzle canvas' });
     clearBtn.innerHTML = ICONS.trashSm + ' Clear';

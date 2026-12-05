@@ -1,5 +1,6 @@
 /* ============================================================ STORE ACTIONS */
 function addNodeFromTemplate(kind, position, defId) {
+  if (isPuzzleRushLocked()) return;
   const project = getCurrentProject();
   if (project && PROJECT_GATE_KINDS.includes(kind) && !project.availableGates.includes(kind)) {
     showToast('Gate unavailable', `This project does not include ${kind} in its starting gates.`, 'toast-error');
@@ -29,15 +30,18 @@ function addNodeFromTemplate(kind, position, defId) {
   }
   s.nodes = [...s.nodes, node];
   s.pendingFrom = null;
+  if (s.currentPuzzleRush) startPuzzleRushTimer();
   notify();
 }
 
 function moveNode(id, position) {
+  if (isPuzzleRushLocked()) return;
   state.nodes = state.nodes.map(n => n.id === id ? { ...n, position } : n);
   notify();
 }
 
 function moveSelectedNodes(dx, dy) {
+  if (isPuzzleRushLocked()) return;
   const ids = state.selectedNodeIds;
   if (!ids.size) return;
   state.nodes = state.nodes.map(node => ids.has(node.id)
@@ -47,6 +51,7 @@ function moveSelectedNodes(dx, dy) {
 }
 
 function deleteSelectedNodes() {
+  if (isPuzzleRushLocked()) return;
   const ids = state.selectedNodeIds;
   if (!ids.size) return;
   state.nodes = state.nodes.filter(node => !ids.has(node.id));
@@ -84,6 +89,7 @@ function copySelectedNodes() {
 }
 
 function pasteClipboardAt(position) {
+  if (isPuzzleRushLocked()) return;
   if (!state.editorClipboard) return;
   if (state.currentPuzzle) {
     const gateCounts = new Map();
@@ -129,10 +135,12 @@ function pasteClipboardAt(position) {
   state.connections = [...state.connections, ...pastedConnections];
   state.selectedNodeIds = new Set(pastedNodes.map(node => node.id));
   state.pendingFrom = null;
+  if (pastedNodes.length > 0 && state.currentPuzzleRush) startPuzzleRushTimer();
   notify();
 }
 
 function removeNode(id) {
+  if (isPuzzleRushLocked()) return;
   state.nodes = state.nodes.filter(n => n.id !== id);
   state.connections = state.connections.filter(c => c.fromNode !== id && c.toNode !== id);
   clearNodeSimulationState(id);
@@ -140,16 +148,19 @@ function removeNode(id) {
 }
 
 function renameNode(id, name) {
+  if (isPuzzleRushLocked()) return;
   state.nodes = state.nodes.map(n => n.id === id ? { ...n, name } : n);
   notify();
 }
 
 function toggleInput(id) {
+  if (isPuzzleRushLocked()) return;
   state.nodes = state.nodes.map(n => (n.kind === 'INPUT' && n.id === id) ? { ...n, state: !(n.state || false) } : n);
   notify();
 }
 
 function startPending(nodeId, pinId, kind) {
+  if (isPuzzleRushLocked()) return;
   state.pendingFrom = { nodeId, pinId, kind };
   notify();
 }
@@ -160,6 +171,7 @@ function clearPending() {
 }
 
 function completePending(nodeId, pinId, kind) {
+  if (isPuzzleRushLocked()) return false;
   const pending = state.pendingFrom;
   if (!pending) return false;
   let from, to;
@@ -192,6 +204,7 @@ function nextDefaultName(nodes, kind) {
 }
 
 function createTerminalAt(kind, position, connectFromPending) {
+  if (isPuzzleRushLocked()) return null;
   const s = state;
   let name;
   if (connectFromPending && s.pendingFrom) {
@@ -217,11 +230,13 @@ function createTerminalAt(kind, position, connectFromPending) {
     if (conn) s.connections = [...s.connections, conn];
     s.pendingFrom = null;
   }
+  if (s.currentPuzzleRush) startPuzzleRushTimer();
   notify();
   return node.id;
 }
 
 function removeConnection(id) {
+  if (isPuzzleRushLocked()) return;
   state.connections = state.connections.filter(c => c.id !== id);
   notify();
 }

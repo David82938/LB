@@ -16,4 +16,5 @@
 {{scripts/projects.js}}
 {{scripts/export_and_import.js}}
 {{scripts/puzzle_packs.js}}
+{{scripts/puzzle_rush.js}}
 {{scripts/init.js}}

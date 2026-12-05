@@ -92,7 +92,9 @@ function showCanvasContextMenu(x, y) {
 
   const puzzleKinds = state.currentPuzzle ? Object.keys(state.currentPuzzle.blockInventory) : null;
   const project = getCurrentProject();
-  const gateKinds = puzzleKinds || (project ? project.availableGates : ['AND', 'NOT']);
+  const gateKinds = puzzleKinds || (state.currentPuzzleRush
+    ? PROJECT_GATE_KINDS
+    : project ? project.availableGates : ['AND', 'NOT']);
   const gateItems = [];
   gateKinds.forEach(kind => {
     gateItems.push({
@@ -100,7 +102,8 @@ function showCanvasContextMenu(x, y) {
       action: () => pasteTemplateAt(kind, state.editorCursorWorld),
     });
   });
-  if (!state.currentPuzzle && (state.secretWireUnlocked || state.nodes.some(node => node.kind === 'WIRE_REVERSE'))) {
+  if (!state.currentPuzzle && !state.currentPuzzleRush
+    && (state.secretWireUnlocked || state.nodes.some(node => node.kind === 'WIRE_REVERSE'))) {
     gateItems.push({
       label: 'R-Wire',
       action: () => pasteTemplateAt('WIRE_REVERSE', state.editorCursorWorld),
@@ -299,7 +302,7 @@ function setupCanvasEvents() {
 }
 
 function handleBodyMouseDown(e, node) {
-  if (state.selectionMode) return;
+  if (state.selectionMode || isPuzzleRushLocked()) return;
   // Don't start drag if clicking on a pin or interactive element
   if (e.target.closest('[data-pin]')) return;
   if (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;

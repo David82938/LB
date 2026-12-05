@@ -27,6 +27,11 @@ const state = {
   puzzlePackLoadStatus: 'loading',
   currentPuzzle: null,
   currentPuzzleId: null,
+  currentPuzzleRush: null,
+  puzzleRushRuns: [],
+  puzzleRushRunsLoaded: false,
+  puzzleRushRunSortKey: null,
+  puzzleRushRunSortDirection: null,
   puzzleProgress: {},
   sandboxSnapshot: null,
   projects: [],
@@ -70,6 +75,10 @@ function notify() {
 }
 
 function showMainMenu() {
+  if (state.currentPuzzleRush) {
+    confirmCancelPuzzleRush();
+    return;
+  }
   closeAllDialogs();
   state.view = 'menu';
   notify();
@@ -81,6 +90,12 @@ function showPuzzleMenu() {
     return;
   }
   state.view = 'puzzles';
+  notify();
+}
+
+function showPuzzleRush() {
+  loadPuzzleRushRuns();
+  state.view = 'puzzle-rush';
   notify();
 }
 
