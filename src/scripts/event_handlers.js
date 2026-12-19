@@ -131,10 +131,8 @@ function showCanvasContextMenu(x, y) {
 
 function setupCanvasEvents() {
   const viewport = document.getElementById('viewport');
-  viewport.addEventListener('pointerdown', closeMobileSidebar);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closeMobileSidebar();
       closeEditorContextMenu();
       state.selectedNodeIds = new Set();
       state.editorSelectionRect = null;
@@ -156,6 +154,7 @@ function setupCanvasEvents() {
   document.addEventListener('mousemove', (e) => {
     if (document.getElementById('world')) {
       state.editorCursorWorld = screenToWorld(e.clientX, e.clientY);
+      sendMultiplayerCursor(e.clientX, e.clientY);
     }
   });
   document.addEventListener('mousedown', (e) => {

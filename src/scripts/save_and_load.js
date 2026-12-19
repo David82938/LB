@@ -1,6 +1,7 @@
 /* ============================================================ SAVE AND LOAD */
 function saveStateToLocalStorage() {
   if (state.currentPuzzleRush) return;
+  if (state.currentServerId) return;
   if (state.view === 'puzzle' && state.currentPuzzleId) {
     savePuzzleCanvas();
     return;

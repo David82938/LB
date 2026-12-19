@@ -54,6 +54,107 @@ function showConfirmDialog({ title, message, confirmLabel, cancelLabel, destruct
   return dlg;
 }
 
+function showMainMenuInfoDialog() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <section class="puzzle-settings-category">
+      <h3>Version</h3>
+      <p><strong>Logic Builder 3.0</strong></p>
+      <p>The third major version of Logic Builder. It features a new online multiplayer game mode, servers and a brand new main menu.</p>
+    </section>
+    <section class="puzzle-settings-category">
+      <h3>Game</h3>
+      <p>Download a standalone copy of Logic Builder as an HTML file.</p>
+      <button class="btn btn-sm" id="downloadGameHtmlBtn" type="button">Download game</button>
+    </section>
+  `;
+  const dialog = showDialog({ title: 'About Logic Builder', body, maxWidth: 'medium' });
+  body.querySelector('#downloadGameHtmlBtn').onclick = downloadGameHtml;
+}
+
+function showMainMenuSettingsDialog() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <section class="puzzle-settings-category">
+      <h3>Game save</h3>
+      <p>Export or restore all saved Logic Builder game data, including projects, servers, puzzles, and progress.</p>
+      <div class="puzzle-settings-actions">
+        <button class="btn btn-sm" id="exportGameDataBtn" type="button">Export all game data</button>
+        <button class="btn btn-sm" id="importGameDataBtn" type="button">Import game data</button>
+      </div>
+    </section>
+    <section class="puzzle-settings-category dangerous">
+      <h3>Dangerous</h3>
+      <p>Remove all saved game data from this browser. This cannot be undone.</p>
+      <button class="btn btn-sm btn-destructive" id="resetGameDataBtn" type="button">Reset game</button>
+    </section>
+    <section class="puzzle-settings-category">
+      <h3>Mods</h3>
+      <p>Upload a JavaScript mod file to run it in this game.</p>
+      <button class="btn btn-sm" id="uploadModBtn" type="button">Upload mod (.js)</button>
+    </section>
+  `;
+  const dialog = showDialog({ title: 'Settings', body, maxWidth: 'medium' });
+  body.querySelector('#exportGameDataBtn').onclick = exportAllGameData;
+  body.querySelector('#importGameDataBtn').onclick = () => {
+    dialog.close();
+    chooseGameDataImportFile();
+  };
+  body.querySelector('#resetGameDataBtn').onclick = () => {
+    dialog.close();
+    showConfirmDialog({
+      title: 'Reset game data?',
+      message: 'This permanently removes all saved Logic Builder data from this browser, including projects, custom blocks, puzzle progress, and Puzzle Rush runs. This cannot be undone.',
+      confirmLabel: 'Reset game',
+      destructive: true,
+      onConfirm: resetAllGameData,
+    });
+  };
+  body.querySelector('#uploadModBtn').onclick = () => {
+    dialog.close();
+    chooseModFile();
+  };
+}
+
+function chooseModFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.js,text/javascript,application/javascript';
+  input.style.display = 'none';
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    if (!/\.js$/i.test(file.name)) {
+      showToast('Unsupported mod file', 'Choose a JavaScript (.js) file.', 'toast-error');
+      return;
+    }
+    showConfirmDialog({
+      title: 'Load an untrusted mod?',
+      message: `The mod "${file.name}" will run unsandboxed with access to this page and the game. It may read or change saved data, access page contents, make network requests, or disrupt the game. Only load mods from sources you trust.`,
+      confirmLabel: 'Load mod',
+      destructive: true,
+      onConfirm: () => loadModFile(file),
+    });
+  });
+  input.addEventListener('cancel', () => input.remove());
+  document.body.appendChild(input);
+  input.click();
+}
+
+function loadModFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const script = document.createElement('script');
+    const safeFileName = file.name.replace(/[\r\n]/g, ' ');
+    script.textContent = `${String(reader.result)}\n//# sourceURL=${safeFileName}`;
+    document.head.appendChild(script);
+    showToast('Mod loaded', `${file.name} is now running in this page.`);
+  };
+  reader.onerror = () => showToast('Mod load failed', 'The selected JavaScript file could not be read.', 'toast-error');
+  reader.readAsText(file);
+}
+
 function showRemovePuzzlePacksDialog() {
   const body = document.createElement('div');
   body.innerHTML = `
@@ -469,7 +570,37 @@ function showSettings() {
       ? rush.puzzle
       : null;
   const project = state.currentProjectId ? getCurrentProject() : null;
-  const projectSettings = puzzle
+  const multiplayerServer = state.currentServerId && state.multiplayerConnection;
+  const playersOnline = state.multiplayerPlayers.length;
+  const playerLimit = state.multiplayerMaxPlayers > 0 ? state.multiplayerMaxPlayers : 'Unlimited';
+  const projectSettings = multiplayerServer
+    ? `
+      <div class="settings-section">
+        <div class="settings-label"><span>Info</span></div>
+        <p class="settings-description">${escapeHtml(state.multiplayerDescription || 'LB Server')}</p>
+        <p class="settings-description">Players online: ${playersOnline}${state.multiplayerMaxPlayers > 0 ? `/${state.multiplayerMaxPlayers}` : ''}</p>
+        ${state.multiplayerIsHost ? `
+          <div class="settings-divider"></div>
+          <div class="settings-label"><span>Server settings</span></div>
+          <div class="form-group">
+            <label class="form-label" for="multiplayerDescriptionInput">Description</label>
+            <input class="form-input" id="multiplayerDescriptionInput" maxlength="240" value="${escapeHtml(state.multiplayerDescription || 'LB Server')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="multiplayerMaxPlayersInput">Max players (0 = unlimited)</label>
+            <input class="form-input" id="multiplayerMaxPlayersInput" type="number" min="0" max="1000" step="1" value="${state.multiplayerMaxPlayers}">
+          </div>
+          <div class="dialog-actions" style="justify-content:flex-start">
+            <button class="btn btn-sm" id="saveMultiplayerSettingsBtn" type="button">Save server settings</button>
+            <button class="btn btn-sm" id="closeMultiplayerServerBtn" type="button">Close server</button>
+          </div>
+        ` : ''}
+        <div class="dialog-actions" style="justify-content:flex-start; margin-top:12px">
+          <button class="btn btn-sm" id="leaveMultiplayerServerBtn" type="button">Leave server</button>
+        </div>
+      </div>
+    `
+    : puzzle
     ? `
       <div class="settings-section">
         <div class="settings-label"><span>${rush ? 'Puzzle Rush' : 'Puzzle'} truth table</span></div>
@@ -527,33 +658,35 @@ function showSettings() {
         <button class="btn btn-sm" id="resetBtn">${ICONS.check} Back to puzzles</button>
       </div>
     `
-    : project ? '' : `
+    : multiplayerServer || project ? '' : `
       <div class="settings-section">
         <div class="settings-label"><span>Reset game</span></div>
         <p class="settings-description">Clears the canvas, removes all custom blocks, and resets settings to defaults. Cannot be undone.</p>
         <button class="btn btn-sm btn-destructive" id="resetBtn" style="border:1px solid oklch(0.577 0.245 27.325 / 40%); background:oklch(0.577 0.245 27.325 / 10%); color:var(--destructive);">${ICONS.rotate} Reset everything</button>
       </div>
     `;
-  body.innerHTML = `
-    <div class="settings-section">
-      <div class="settings-label"><span>Wire delay</span><span class="settings-value" id="delayValue">${wireDelay}ms</span></div>
-      <input type="range" id="delaySlider" min="0" max="1000" step="10" value="${wireDelay}">
-      <div class="range-labels"><span>0ms (instant)</span><span> - </span><span>1000ms</span></div>
-      <p class="settings-description">Artificial propagation delay added to every wire. At 0ms the circuit is instantaneous; raise the value to watch signals travel through the graph.</p>
-    </div>
-    <div class="settings-divider"></div>
-    ${projectSettings}
-    ${resetSettings ? `<div class="settings-divider"></div>${resetSettings}` : ''}
-  `;
+  body.innerHTML = multiplayerServer ? projectSettings : `
+      <div class="settings-section">
+        <div class="settings-label"><span>Wire delay</span><span class="settings-value" id="delayValue">${wireDelay}ms</span></div>
+        <input type="range" id="delaySlider" min="0" max="1000" step="10" value="${wireDelay}">
+        <div class="range-labels"><span>0ms (instant)</span><span> - </span><span>1000ms</span></div>
+        <p class="settings-description">Artificial propagation delay added to every wire. At 0ms the circuit is instantaneous; raise the value to watch signals travel through the graph.</p>
+      </div>
+      <div class="settings-divider"></div>
+      ${projectSettings}
+      ${resetSettings ? `<div class="settings-divider"></div>${resetSettings}` : ''}
+    `;
   const dlg = showDialog({ title: 'Settings', body });
   startSettingsSecretTimer();
   const slider = body.querySelector('#delaySlider');
   const delayValue = body.querySelector('#delayValue');
-  slider.addEventListener('input', (e) => {
-    const v = Number(e.target.value);
-    setWireDelay(v);
-    delayValue.textContent = `${v}ms`;
-  });
+  if (slider) {
+    slider.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      setWireDelay(v);
+      delayValue.textContent = `${v}ms`;
+    });
+  }
   if (rush) {
     body.querySelector('#showPuzzleTruthTableBtn').onclick = showPuzzleTruthTableWindow;
     body.querySelector('#resetBtn').onclick = () => {
@@ -569,6 +702,15 @@ function showSettings() {
         onConfirm: forceFinishPuzzleRushRun,
       });
     };
+  } else if (multiplayerServer) {
+    body.querySelector('#leaveMultiplayerServerBtn').onclick = () => leaveMultiplayerServer();
+    if (state.multiplayerIsHost) {
+      body.querySelector('#saveMultiplayerSettingsBtn').onclick = () => sendMultiplayerServerSettings(
+        body.querySelector('#multiplayerDescriptionInput'),
+        body.querySelector('#multiplayerMaxPlayersInput'),
+      );
+      body.querySelector('#closeMultiplayerServerBtn').onclick = confirmCloseMultiplayerServer;
+    }
   } else if (!puzzle && !project) {
     body.querySelector('#exportBtn').onclick = exportStateToJson;
     body.querySelector('#importBtn').onclick = chooseImportJsonFile;

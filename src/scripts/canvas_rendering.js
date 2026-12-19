@@ -130,6 +130,17 @@ function renderCanvas() {
     world.appendChild(nodeEl);
   });
 
+  if (state.currentServerId) {
+    Object.entries(state.multiplayerRemoteCursors).forEach(([playerId, cursor]) => {
+      if (playerId === state.multiplayerPlayerId) return;
+      const marker = el('div', 'multiplayer-remote-cursor');
+      marker.style.left = `${cursor.x}px`;
+      marker.style.top = `${cursor.y}px`;
+      marker.innerHTML = `<span class="multiplayer-remote-cursor-icon" aria-hidden="true">➤</span><span class="multiplayer-remote-cursor-name">${escapeHtml(cursor.name)}</span>`;
+      world.appendChild(marker);
+    });
+  }
+
   // Empty state
   const emptyState = document.getElementById('emptyState');
   const isEditing = state.editingBlockId !== null;
@@ -141,7 +152,7 @@ function renderCanvas() {
         ? 'Drag the available gates from the left sidebar to build your circuit. Add toggles and lamps, then hit <span class="hl">Verify</span> to check it against the truth table.'
         : state.currentPuzzleRush
           ? 'Reverse-engineer the truth table above. Add the required toggles, lamps, and gates, then hit <span class="hl">Submit</span> before time runs out.'
-          : `Drag ${state.currentProjectId ? 'a gate' : 'an <span class="hl">AND</span> or <span class="hl">NOT</span> gate'} from the left sidebar to get started. Drag output pins into empty space to create lamps; drag input pins into empty space to create toggles. Hit <span class="hl">Build</span> to wrap the whole circuit into a reusable block.`)
+          : `Drag ${state.currentProjectId || state.currentServerId ? 'a gate' : 'an <span class="hl">AND</span> or <span class="hl">NOT</span> gate'} from the left sidebar to get started. Drag output pins into empty space to create lamps; drag input pins into empty space to create toggles. Hit <span class="hl">Build</span> to wrap the whole circuit into a reusable block.`)
     }</div></div>`;
   } else {
     emptyState.classList.add('hidden');

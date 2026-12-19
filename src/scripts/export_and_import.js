@@ -90,3 +90,138 @@ function chooseImportJsonFile() {
   input.click();
   input.remove();
 }
+
+function downloadGameHtml() {
+  const documentCopy = document.documentElement.cloneNode(true);
+  const dialogRoot = documentCopy.querySelector('#dialogRoot');
+  const toastRoot = documentCopy.querySelector('#toastRoot');
+  if (dialogRoot) dialogRoot.innerHTML = '';
+  if (toastRoot) toastRoot.innerHTML = '';
+  const html = `<!DOCTYPE html>\n${documentCopy.outerHTML}`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'logic-builder-3.0.html';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Game downloaded', 'Logic Builder was saved as an HTML file.');
+}
+
+function getAllGameData() {
+  if (state.currentProjectId) saveCurrentProject();
+  if (state.currentPuzzleId && state.view === 'puzzle') savePuzzleCanvas();
+  if (state.view === 'sandbox') saveStateToLocalStorage();
+  persistMultiplayerServers();
+
+  const storage = {};
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (key && key.startsWith('logicBuilder')) storage[key] = localStorage.getItem(key);
+  }
+  return {
+    format: 'logic-builder-game-data',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    storage,
+  };
+}
+
+function exportAllGameData() {
+  try {
+    const json = JSON.stringify(getAllGameData(), null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `logic-builder-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Game data exported', 'All saved Logic Builder data was downloaded.');
+  } catch (error) {
+    showToast('Export failed', 'Game data could not be exported from local storage.', 'toast-error');
+  }
+}
+
+function chooseGameDataImportFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'application/json,.json';
+  input.style.display = 'none';
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    if (file) importAllGameData(file);
+    input.remove();
+  });
+  input.addEventListener('cancel', () => input.remove());
+  document.body.appendChild(input);
+  input.click();
+}
+
+function importAllGameData(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data;
+    try {
+      data = JSON.parse(String(reader.result));
+      if (!data || data.format !== 'logic-builder-game-data' || data.version !== 1
+        || !data.storage || typeof data.storage !== 'object' || Array.isArray(data.storage)
+        || Object.entries(data.storage).some(([key, value]) =>
+          !key.startsWith('logicBuilder') || typeof value !== 'string')) {
+        throw new Error('Invalid game data backup');
+      }
+    } catch (error) {
+      showToast('Import failed', 'Choose a valid Logic Builder game-data backup.', 'toast-error');
+      return;
+    }
+
+    showConfirmDialog({
+      title: 'Import game data?',
+      message: 'Importing this backup replaces all Logic Builder data currently saved in this browser.',
+      confirmLabel: 'Import and replace',
+      onConfirm: () => {
+        const previous = {};
+        try {
+          for (let index = 0; index < localStorage.length; index++) {
+            const key = localStorage.key(index);
+            if (key && key.startsWith('logicBuilder')) previous[key] = localStorage.getItem(key);
+          }
+          Object.keys(previous).forEach(key => localStorage.removeItem(key));
+          Object.entries(data.storage).forEach(([key, value]) => localStorage.setItem(key, value));
+          location.reload();
+        } catch (error) {
+          try {
+            for (let index = localStorage.length - 1; index >= 0; index--) {
+              const key = localStorage.key(index);
+              if (key && key.startsWith('logicBuilder')) localStorage.removeItem(key);
+            }
+            Object.entries(previous).forEach(([key, value]) => {
+              if (value !== null) localStorage.setItem(key, value);
+            });
+          } catch (restoreError) {}
+          showToast('Import failed', 'Game data could not be restored to local storage.', 'toast-error');
+        }
+      },
+    });
+  };
+  reader.onerror = () => showToast('Import failed', 'The selected backup could not be read.', 'toast-error');
+  reader.readAsText(file);
+}
+
+function resetAllGameData() {
+  try {
+    const keys = [];
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key && key.startsWith('logicBuilder')) keys.push(key);
+    }
+    keys.forEach(key => localStorage.removeItem(key));
+    location.reload();
+  } catch (error) {
+    showToast('Reset failed', 'Saved game data could not be removed from local storage.', 'toast-error');
+  }
+}

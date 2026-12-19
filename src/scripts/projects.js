@@ -1,8 +1,153 @@
 /* ============================================================ PROJECTS */
 const PROJECTS_STORAGE_KEY = 'logicBuilderProjects';
+const MULTIPLAYER_SERVERS_STORAGE_KEY = 'logicBuilderServers';
 const PROJECT_GATE_KINDS = ['AND', 'NAND', 'NOR', 'OR', 'XOR', 'XNOR', 'NOT'];
 
+function loadMultiplayerServers() {
+  let raw;
+  try {
+    raw = localStorage.getItem(MULTIPLAYER_SERVERS_STORAGE_KEY);
+  } catch (error) {
+    showToast('Servers unavailable', 'Local storage could not be accessed.', 'toast-error');
+    return;
+  }
+  if (!raw) return;
+  try {
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved)) throw new Error('Invalid server list');
+    state.multiplayerServers = saved.filter(server =>
+      server && typeof server.id === 'string'
+      && typeof server.name === 'string'
+      && typeof server.address === 'string'
+    ).map(server => ({
+      id: server.id,
+      name: server.name,
+      address: server.address,
+      description: typeof server.description === 'string' ? server.description : 'LB Server',
+      online: false,
+      connecting: false,
+      players: 0,
+      maxPlayers: Number.isInteger(server.maxPlayers) ? server.maxPlayers : 0,
+    }));
+    if (state.multiplayerServers.length !== saved.length) {
+      showToast('Some servers could not be loaded', 'Invalid server entries were skipped.', 'toast-error');
+    }
+  } catch (error) {
+    showToast('Server list invalid', 'Saved servers could not be loaded.', 'toast-error');
+  }
+}
+
+function persistMultiplayerServers() {
+  try {
+    localStorage.setItem(MULTIPLAYER_SERVERS_STORAGE_KEY, JSON.stringify(state.multiplayerServers));
+    return true;
+  } catch (error) {
+    showToast('Servers save failed', 'Your server list could not be saved to local storage.', 'toast-error');
+    return false;
+  }
+}
+
+function exportMultiplayerServers() {
+  const data = { format: 'logic-builder-server-list', version: 1, servers: state.multiplayerServers };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `logic-builder-servers-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Server list exported', 'Your server list was downloaded.');
+}
+
+function importMultiplayerServers(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let imported;
+    try {
+      const data = JSON.parse(String(reader.result));
+      if (!data || data.format !== 'logic-builder-server-list' || data.version !== 1 || !Array.isArray(data.servers)
+        || data.servers.some(server => !server || typeof server.name !== 'string' || typeof server.address !== 'string')) {
+        throw new Error('Invalid server list');
+      }
+      imported = data.servers.map(server => ({
+        id: uid('server'),
+        name: server.name,
+        address: server.address,
+        online: false,
+        players: 0,
+        maxPlayers: 0,
+      }));
+    } catch (error) {
+      showToast('Import failed', 'Choose a valid Logic Builder server-list file.', 'toast-error');
+      return;
+    }
+    state.multiplayerServers = imported;
+    persistMultiplayerServers();
+    notify();
+    probeSavedMultiplayerServers();
+    showToast('Server list imported', `${imported.length} servers loaded.`);
+  };
+  reader.onerror = () => showToast('Import failed', 'The selected server list could not be read.', 'toast-error');
+  reader.readAsText(file);
+}
+
+function chooseMultiplayerServersImportFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'application/json,.json';
+  input.style.display = 'none';
+  input.addEventListener('change', () => {
+    importMultiplayerServers(input.files && input.files[0]);
+    input.remove();
+  });
+  input.addEventListener('cancel', () => input.remove());
+  document.body.appendChild(input);
+  input.click();
+}
+
+function clearMultiplayerServers() {
+  state.multiplayerServers = [];
+  persistMultiplayerServers();
+  notify();
+  showToast('Server list cleared', 'All saved servers were removed.');
+}
+
+function showServerListSettingsDialog() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <section class="puzzle-settings-category">
+      <h3>Server list</h3>
+      <p>Export, import, or clear your saved server list.</p>
+      <div class="puzzle-settings-actions">
+        <button class="btn btn-sm" id="exportServerListBtn" type="button">Export list</button>
+        <button class="btn btn-sm" id="importServerListBtn" type="button">Import list</button>
+        <button class="btn btn-sm btn-destructive" id="clearServerListBtn" type="button">Clear list</button>
+      </div>
+    </section>
+  `;
+  const dlg = showDialog({ title: 'Server list settings', body, maxWidth: 'medium' });
+  body.querySelector('#exportServerListBtn').onclick = exportMultiplayerServers;
+  body.querySelector('#importServerListBtn').onclick = () => {
+    dlg.close();
+    chooseMultiplayerServersImportFile();
+  };
+  body.querySelector('#clearServerListBtn').onclick = () => {
+    dlg.close();
+    showConfirmDialog({
+      title: 'Clear server list?',
+      message: 'This permanently removes all saved servers from this browser.',
+      confirmLabel: 'Clear list',
+      destructive: true,
+      onConfirm: clearMultiplayerServers,
+    });
+  };
+}
+
 function getCurrentProject() {
+  if (state.currentServerId && state.multiplayerSharedProject) return state.multiplayerSharedProject;
   return state.projects.find(project => project.id === state.currentProjectId) || null;
 }
 
@@ -59,6 +204,7 @@ function loadProjects() {
 }
 
 function saveCurrentProject() {
+  if (state.currentServerId) return;
   const project = getCurrentProject();
   if (!project) return;
   const changed = project.nodes !== state.nodes
@@ -78,6 +224,10 @@ function saveCurrentProject() {
 }
 
 function showProjectsMenu() {
+  if (state.currentServerId) {
+    leaveMultiplayerServer();
+    return;
+  }
   if (state.currentPuzzle) leavePuzzle(false);
   if (state.currentProjectId) saveCurrentProject();
   state.currentProjectId = null;
@@ -87,6 +237,7 @@ function showProjectsMenu() {
 }
 
 function openProject(id) {
+  if (state.currentServerId) leaveMultiplayerServer({ returnToList: false });
   const project = state.projects.find(item => item.id === id);
   if (!project) {
     showToast('Project unavailable', 'This project could not be found.', 'toast-error');
@@ -189,6 +340,108 @@ function showCreateProjectDialog() {
     openProject(project.id);
   };
   setTimeout(() => body.querySelector('#projectNameInput').focus(), 0);
+}
+
+function showAddServerDialog() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <div class="form-group">
+      <label class="form-label" for="serverNameInput">Name</label>
+      <input class="form-input" id="serverNameInput" maxlength="80" placeholder="My server">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="serverAddressInput">Server address</label>
+      <input class="form-input" id="serverAddressInput" maxlength="255" placeholder="127.0.0.1:8787 or ws://host:8787/ws">
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-sm" id="addServerCancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="addServerConfirm" type="button">Add server</button>
+    </div>
+  `;
+  const dlg = showDialog({ title: 'Add server', body, maxWidth: 'medium' });
+  const nameInput = body.querySelector('#serverNameInput');
+  const addressInput = body.querySelector('#serverAddressInput');
+  body.querySelector('#addServerCancel').onclick = () => dlg.close();
+  body.querySelector('#addServerConfirm').onclick = () => {
+    const name = nameInput.value.trim();
+    const address = addressInput.value.trim();
+    if (!name || !address) {
+      showToast('Name and address required', 'Enter both a name and a server address.', 'toast-error');
+      (!name ? nameInput : addressInput).focus();
+      return;
+    }
+    state.multiplayerServers = [...state.multiplayerServers, {
+      id: uid('server'),
+      name,
+      address,
+      online: false,
+      description: 'LB Server',
+      connecting: false,
+      players: 0,
+      maxPlayers: 0,
+    }];
+    persistMultiplayerServers();
+    dlg.close();
+    notify();
+    probeSavedMultiplayerServers();
+  };
+  setTimeout(() => nameInput.focus(), 0);
+}
+
+function showServerInfoDialog(serverId) {
+  const server = state.multiplayerServers.find(item => item.id === serverId);
+  if (!server) return;
+  const body = document.createElement('div');
+  const statusText = server.online
+    ? `Online - ${Number(server.players) || 0}/${Number(server.maxPlayers) > 0 ? server.maxPlayers : '∞'}`
+    : 'Offline';
+  body.innerHTML = `
+    <section class="server-info-section">
+      <h3>List</h3>
+      <div class="form-group">
+        <label class="form-label" for="serverInfoName">Name</label>
+        <input class="form-input" id="serverInfoName" maxlength="80" value="${escapeHtml(server.name)}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="serverInfoAddress">Server address</label>
+        <input class="form-input" id="serverInfoAddress" maxlength="255" value="${escapeHtml(server.address)}">
+      </div>
+    </section>
+    <section class="server-info-section">
+      <h3>Server</h3>
+      <div class="server-info-subsection">
+        <div class="server-info-label">Status</div>
+        <div class="server-info-value ${server.online ? 'server-status-online' : 'server-status-offline'}">${escapeHtml(server.connecting ? 'Connecting...' : statusText)}</div>
+      </div>
+      <div class="server-info-subsection">
+        <div class="server-info-label">Description</div>
+        <div class="server-info-description">${escapeHtml(server.description || 'LB Server')}</div>
+      </div>
+    </section>
+    <div class="dialog-actions">
+      <button class="btn btn-sm" id="serverInfoCancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="serverInfoSave" type="button">Save changes</button>
+    </div>
+  `;
+  const dlg = showDialog({ title: 'Server info', body, maxWidth: 'medium' });
+  const nameInput = body.querySelector('#serverInfoName');
+  const addressInput = body.querySelector('#serverInfoAddress');
+  body.querySelector('#serverInfoCancel').onclick = () => dlg.close();
+  body.querySelector('#serverInfoSave').onclick = () => {
+    const name = nameInput.value.trim();
+    const address = addressInput.value.trim();
+    if (!name || !address) {
+      showToast('Name and address required', 'Enter both a name and a server address.', 'toast-error');
+      (!name ? nameInput : addressInput).focus();
+      return;
+    }
+    state.multiplayerServers = state.multiplayerServers.map(item => item.id === serverId
+      ? { ...item, name, address }
+      : item);
+    persistMultiplayerServers();
+    dlg.close();
+    notify();
+  };
 }
 
 function saveCurrentProjectDetails(nameInput, descriptionInput) {

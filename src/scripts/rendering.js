@@ -146,6 +146,61 @@ function renderMenu() {
     return;
   }
 
+  if (state.view === 'multiplayer') {
+    const serverCards = state.multiplayerServers.length
+      ? state.multiplayerServers.map(server => `
+        <div class="project-card server-card">
+          <button class="server-card-main project-card-main" type="button" data-server-join="${escapeHtml(server.id)}">
+            <strong>${escapeHtml(server.name)}</strong>
+            <span class="server-card-meta">
+              <span class="server-status ${server.online ? 'server-status-online' : 'server-status-offline'}">${server.online
+                ? `Online - ${Number(server.players) || 0}/${Number(server.maxPlayers) > 0 ? server.maxPlayers : '∞'}`
+                : server.connecting ? 'Connecting...' : 'Offline'}</span>
+              <span class="server-description">${escapeHtml(server.description || 'LB Server')}</span>
+            </span>
+          </button>
+          <span class="server-card-actions">
+            <button class="server-icon-button" type="button" data-server-info="${escapeHtml(server.id)}" aria-label="Server info" title="Server info">${ICONS.info}</button>
+            <button class="server-icon-button server-delete-button" type="button" data-server-delete="${escapeHtml(server.id)}" aria-label="Delete server" title="Delete server">${ICONS.trash}</button>
+          </span>
+        </div>
+      `).join('')
+      : '<div class="project-empty">No servers yet. Add one to get started.</div>';
+    menuRoot.innerHTML = `
+      <div class="mode-screen">
+        <div class="mode-heading">
+          <div>
+            <div class="mode-eyebrow">Online mode</div>
+            <h2>Servers</h2>
+          </div>
+          <div class="puzzle-heading-actions">
+            <button class="btn btn-primary" id="addServerBtn" type="button">Add server</button>
+            <button class="btn" id="serverListSettingsBtn" type="button">Settings</button>
+            <button class="btn mode-back" id="multiplayerBackBtn" type="button">Back to main Menu</button>
+          </div>
+        </div>
+        <div class="project-list">${serverCards}</div>
+      </div>
+    `;
+    document.getElementById('addServerBtn').onclick = showAddServerDialog;
+    document.getElementById('serverListSettingsBtn').onclick = showServerListSettingsDialog;
+    document.getElementById('multiplayerBackBtn').onclick = showMainMenu;
+    menuRoot.querySelectorAll('[data-server-join]').forEach(button => {
+      button.onclick = () => connectToMultiplayerServer(button.dataset.serverJoin);
+    });
+    menuRoot.querySelectorAll('[data-server-info]').forEach(button => {
+      button.onclick = () => showServerInfoDialog(button.dataset.serverInfo);
+    });
+    menuRoot.querySelectorAll('[data-server-delete]').forEach(button => {
+      button.onclick = () => {
+        state.multiplayerServers = state.multiplayerServers.filter(server => server.id !== button.dataset.serverDelete);
+        persistMultiplayerServers();
+        notify();
+      };
+    });
+    return;
+  }
+
   if (state.view === 'puzzle-rush') {
     menuRoot.innerHTML = `
       <div class="mode-screen">
@@ -174,47 +229,51 @@ function renderMenu() {
 
   menuRoot.innerHTML = `
     <div class="menu-screen">
-      <div class="menu-brand">
-        <div class="menu-cpu">${ICONS.cpu}</div>
-        <h1>Logic Builder</h1>
+      <main class="menu-content">
+        <div class="menu-brand">
+          <h1>Logic Builder</h1>
+          <div class="menu-cpu" aria-hidden="true">${ICONS.cpu}</div>
+        </div>
+        <p class="menu-narrow-message">Your screen is too narrow to play this game. Please use a wider screen.</p>
+        <div class="mode-list">
+          <button class="mode-card" id="sandboxModeBtn" type="button">
+            <span class="mode-card-label">Play</span>
+            <strong>Sandbox Mode</strong>
+            <span>Build circuits out of primitive gates and make new blocks out of them</span>
+          </button>
+          <button class="mode-card" id="puzzleModeBtn" type="button">
+            <span class="mode-card-label">Challenge</span>
+            <strong>Puzzle Mode</strong>
+            <span>Complete challenges with limited inventory</span>
+          </button>
+          <button class="mode-card" id="puzzleRushModeBtn" type="button">
+            <span class="mode-card-label">Timed</span>
+            <strong>Puzzle Rush</strong>
+            <span>Reverse-engineer truth tables within a time limit</span>
+          </button>
+          <button class="mode-card" id="multiplayerModeBtn" type="button">
+            <span class="mode-card-label">Online</span>
+            <strong>Multiplayer</strong>
+            <span>Connect to a server and build together</span>
+          </button>
+        </div>
+      </main>
+      <div class="menu-preview" aria-hidden="true">
+        <img src="{{base64:res/screen.png}}" alt="" draggable="false">
       </div>
-      <div class="mode-grid">
-        <button class="mode-card" id="sandboxModeBtn" type="button">
-          <span class="mode-card-label">Play</span>
-          <strong>Sandbox Mode</strong>
-          <span>Build circuits out of primitive gates and make new blocks out of them</span>
-        </button>
-        <button class="mode-card" id="puzzleModeBtn" type="button">
-          <span class="mode-card-label">Challenge</span>
-          <strong>Puzzle Mode</strong>
-          <span>Complete challenges with limited inventory</span>
-        </button>
-        <button class="mode-card" id="puzzleRushModeBtn" type="button">
-          <span class="mode-card-label">Timed</span>
-          <strong>Puzzle Rush</strong>
-          <span>Reverse-engineer truth tables within a time limit</span>
-        </button>
+      <div class="menu-utility" aria-label="Menu tools">
+        <button class="menu-utility-button" id="menuInfoBtn" type="button" aria-label="About" title="About">${ICONS.info}</button>
+        <button class="menu-utility-button" id="menuSettingsBtn" type="button" aria-label="Settings" title="Settings">${ICONS.settings}</button>
+        <button class="menu-utility-button" type="button" aria-label="Documentation" title="Documentation">${ICONS.book}</button>
       </div>
     </div>
   `;
   document.getElementById('sandboxModeBtn').onclick = showSandbox;
   document.getElementById('puzzleModeBtn').onclick = showPuzzleMenu;
   document.getElementById('puzzleRushModeBtn').onclick = showPuzzleRush;
-}
-
-function setMobileSidebarOpen(open) {
-  const app = document.getElementById('app');
-  const toggle = document.getElementById('mobileSidebarToggle');
-  if (!app) return;
-  app.classList.toggle('mobile-sidebar-open', open);
-  if (toggle) {
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.textContent = open ? 'Close blocks' : 'Blocks';
-  }
-}
-
-function closeMobileSidebar() {
-  if (window.matchMedia('(max-width: 760px)').matches) setMobileSidebarOpen(false);
+  document.getElementById('multiplayerModeBtn').onclick = showMultiplayer;
+  document.getElementById('menuInfoBtn').onclick = showMainMenuInfoDialog;
+  document.getElementById('menuSettingsBtn').onclick = showMainMenuSettingsDialog;
 }
 
 function renderHeader() {
@@ -223,6 +282,8 @@ function renderHeader() {
     headerBrand.classList.add('menu-link');
     headerBrand.onclick = state.currentPuzzleRush
       ? confirmCancelPuzzleRush
+      : state.currentServerId
+        ? leaveMultiplayerServer
       : state.currentProjectId
         ? showProjectsMenu
         : state.currentPuzzle
@@ -233,14 +294,6 @@ function renderHeader() {
   const isEditing = state.editingBlockId !== null;
   const editingBlock = state.customBlocks.find(b => b.id === state.editingBlockId);
   headerRight.innerHTML = '';
-  const mobileSidebarToggle = el('button', 'btn mobile-sidebar-toggle', {
-    id: 'mobileSidebarToggle',
-    type: 'button',
-    'aria-controls': 'sidebar',
-    'aria-expanded': String(document.getElementById('app').classList.contains('mobile-sidebar-open')),
-    onclick: () => setMobileSidebarOpen(!document.getElementById('app').classList.contains('mobile-sidebar-open')),
-  }, document.getElementById('app').classList.contains('mobile-sidebar-open') ? 'Close blocks' : 'Blocks');
-  headerRight.appendChild(mobileSidebarToggle);
   if (isEditing && !state.currentPuzzle) {
     const indicator = el('div', 'editing-indicator');
     indicator.innerHTML = '<span class="editing-dot"></span> editing ' + escapeHtml(editingBlock ? editingBlock.name : 'block') + ' · drag & rewire, then hit Done';
@@ -348,7 +401,6 @@ function renderSidebar() {
       onAdd: () => {
         if (remaining > 0 && !isPuzzleRushLocked()) {
           addNodeFromTemplate(item.kind, { x: WORLD_WIDTH / 2 - 70, y: WORLD_HEIGHT / 2 - 30 });
-          closeMobileSidebar();
         }
       },
       onDragStart: (e) => {
@@ -373,7 +425,6 @@ function renderSidebar() {
       isBeingEdited: isEditingThis,
       onAdd: () => {
         addNodeFromTemplate('CUSTOM', { x: WORLD_WIDTH / 2 - 70, y: WORLD_HEIGHT / 2 - 30 }, b.id);
-        closeMobileSidebar();
       },
       onDragStart: (e) => {
         if (isEditingThis) { e.preventDefault(); return; }

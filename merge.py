@@ -1,3 +1,5 @@
+import base64
+import mimetypes
 import re
 from pathlib import Path
 import shutil
@@ -45,12 +47,24 @@ split_app_sections()
 
 
 def replace_placeholders(template: str, base_dir: Path = src_dir, seen: set[Path] | None = None) -> str:
-    pattern = re.compile(r'(?P<indent>[ \t]*)\{\{\s*(?P<filename>[A-Za-z0-9_./-]+)\s*\}\}')
+    pattern = re.compile(r'(?P<indent>[ 	]*)\{\{\s*(?P<filename>[A-Za-z0-9_./:-]+)\s*\}\}')
     seen = seen or set()
 
     def repl(match: re.Match[str]) -> str:
         filename = match.group('filename')
         indent = match.group('indent')
+
+        if filename.startswith('base64:'):
+            asset_name = filename[len('base64:'):]
+            target = (base_dir / asset_name).resolve()
+            if target.exists() is False:
+                target = (src_dir / asset_name).resolve()
+            if target.exists() is False:
+                raise FileNotFoundError(f'Missing asset for placeholder {{ {{ {filename} }} }}: {target}')
+            mime_type = mimetypes.guess_type(target.name)[0] or 'application/octet-stream'
+            encoded = base64.b64encode(target.read_bytes()).decode('ascii')
+            return f'data:{mime_type};base64,{encoded}'
+
         target = (base_dir / filename).resolve()
         if target.exists() is False:
             target = (src_dir / filename).resolve()

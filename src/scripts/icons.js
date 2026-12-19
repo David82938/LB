@@ -23,4 +23,6 @@ const ICONS = {
   clipboard: `{{icons/clipboard.svg}}`,
   toggle: `{{icons/toggle.svg}}`,
   lamp: `{{icons/lamp.svg}}`,
+  info: `{{icons/info.svg}}`,
+  book: `{{icons/book.svg}}`,
 };

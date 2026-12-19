@@ -35,6 +35,17 @@ const state = {
   puzzleProgress: {},
   sandboxSnapshot: null,
   projects: [],
+  multiplayerServers: [],
+  currentServerId: null,
+  multiplayerConnectingServerId: null,
+  multiplayerConnection: null,
+  multiplayerSharedProject: null,
+  multiplayerPlayers: [],
+  multiplayerPlayerId: null,
+  multiplayerIsHost: false,
+  multiplayerDescription: '',
+  multiplayerMaxPlayers: 0,
+  multiplayerRemoteCursors: {},
   currentProjectId: null,
   sidebarSearch: '',
   selectedNodeIds: new Set(),
@@ -102,4 +113,10 @@ function showPuzzleRush() {
 function showSandbox() {
   if (state.currentPuzzle) leavePuzzle(false);
   showProjectsMenu();
+}
+
+function showMultiplayer() {
+  state.view = 'multiplayer';
+  notify();
+  probeSavedMultiplayerServers();
 }

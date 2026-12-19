@@ -30,3 +30,4 @@ Everything is automatically saved to your browser. You can export your projects 
 - 2.1: Engine upgrade: WASM and stateful blocks
 - 2.2: Added projects and upgraded editor
 - 2.3: Puzzle Rush game mode
+- 2.4: Menu redesign, new tutorial feature
